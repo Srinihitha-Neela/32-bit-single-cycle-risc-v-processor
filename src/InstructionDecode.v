@@ -1,5 +1,9 @@
 `timescale 1ns/1ps
 
+//========================================
+// 5. Instruction Decoder
+//========================================
+
 module instruction_decoder(
 
     input [31:0] instruction,
@@ -10,6 +14,7 @@ module instruction_decoder(
     output [4:0] rs1,
     output [4:0] rs2,
     output [6:0] funct7
+
 );
 
     assign opcode = instruction[6:0];
