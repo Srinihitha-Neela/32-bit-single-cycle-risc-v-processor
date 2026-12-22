@@ -1,5 +1,9 @@
 `timescale 1ns/1ps
 
+//========================================
+// 3. Datapath
+//========================================
+
 module datapath(
 
     input clk,
@@ -10,6 +14,7 @@ module datapath(
     //--------------------------------
     // PC signals
     //--------------------------------
+
     wire [31:0] pc_current;
     wire [31:0] pc_next;
 
@@ -17,12 +22,14 @@ module datapath(
     //--------------------------------
     // Instruction Fetch
     //--------------------------------
+
     wire [31:0] instruction;
 
 
     //--------------------------------
     // Decoder
     //--------------------------------
+
     wire [6:0] opcode;
     wire [4:0] rd;
     wire [2:0] funct3;
@@ -34,6 +41,7 @@ module datapath(
     //--------------------------------
     // Control Signals
     //--------------------------------
+
     wire [3:0] alu_sel;
     wire reg_write;
 
@@ -41,6 +49,7 @@ module datapath(
     //--------------------------------
     // Register File
     //--------------------------------
+
     wire [31:0] rd1;
     wire [31:0] rd2;
 
@@ -48,19 +57,22 @@ module datapath(
     //--------------------------------
     // Immediate Generator
     //--------------------------------
+
     wire [31:0] imm_out;
 
 
     //--------------------------------
     // ALU
     //--------------------------------
+
     wire [31:0] alu_result;
     wire zero;
 
 
     //--------------------------------
-    // ALU mux
+    // ALU MUX
     //--------------------------------
+
     wire [31:0] alu_b;
 
     assign alu_b =
@@ -72,12 +84,14 @@ module datapath(
     //--------------------------------
     // PC + 4
     //--------------------------------
+
     assign pc_next = pc_current + 32'd4;
 
 
     //--------------------------------
     // Program Counter
     //--------------------------------
+
     program_counter pc(
 
         .clk(clk),
@@ -91,6 +105,7 @@ module datapath(
     //--------------------------------
     // Instruction Memory
     //--------------------------------
+
     instruction_memory imem(
 
         .pc(pc_current),
@@ -102,6 +117,7 @@ module datapath(
     //--------------------------------
     // Decoder
     //--------------------------------
+
     instruction_decoder decoder(
 
         .instruction(instruction),
@@ -118,6 +134,7 @@ module datapath(
     //--------------------------------
     // Control Unit
     //--------------------------------
+
     control_unit control(
 
         .opcode(opcode),
@@ -133,6 +150,7 @@ module datapath(
     //--------------------------------
     // Immediate Generator
     //--------------------------------
+
     immediate_generator imm_gen(
 
         .instruction(instruction),
@@ -144,6 +162,7 @@ module datapath(
     //--------------------------------
     // Register File
     //--------------------------------
+
     reg_file rf(
 
         .clk(clk),
@@ -166,6 +185,7 @@ module datapath(
     //--------------------------------
     // ALU
     //--------------------------------
+
     alu alu_inst(
 
         .a(rd1),
