@@ -1,5 +1,9 @@
 `timescale 1ns/1ps
 
+//========================================
+// 8. Register File
+//========================================
+
 module reg_file(
 
     input clk,
@@ -14,30 +18,34 @@ module reg_file(
 
     output [31:0] read_data1,
     output [31:0] read_data2
+
 );
 
-reg [31:0] registers [31:0];
+    reg [31:0] registers [31:0];
 
-integer i;
+    integer i;
 
 
-always @(posedge clk or posedge rst) begin
+    always @(posedge clk or posedge rst) begin
 
-    if(rst) begin
+        if(rst) begin
 
-        for(i=0; i<32; i=i+1)
-            registers[i] <= 32'd0;
+            for(i=0; i<32; i=i+1)
+                registers[i] <= 32'd0;
+
+        end
+
+        else if(reg_write && rd != 5'd0) begin
+
+            registers[rd] <= write_data;
+
+        end
 
     end
 
-    else if(reg_write && rd != 5'd0) begin
-        registers[rd] <= write_data;
-    end
 
-end
+    assign read_data1 = registers[rs1];
 
-
-assign read_data1 = registers[rs1];
-assign read_data2 = registers[rs2];
+    assign read_data2 = registers[rs2];
 
 endmodule
