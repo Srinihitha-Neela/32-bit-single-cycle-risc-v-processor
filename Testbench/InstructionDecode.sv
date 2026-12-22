@@ -1,323 +1,379 @@
+
 `timescale 1ns/1ps
+
+//========================================
+// Decoder Transaction Class
+//========================================
 
 class decode_transaction;
 
-    randc bit [3:0] choice;
-
-  
-    // 10 instructions
-    constraint valid_choice {
-        choice inside {[0:9]};
-    }
+    rand bit [6:0] opcode;
+    rand bit [4:0] rd;
+    rand bit [2:0] funct3;
+    rand bit [4:0] rs1;
+    rand bit [4:0] rs2;
+    rand bit [6:0] funct7;
 
 endclass
 
 
+//========================================
+// Instruction Decoder Testbench
+//========================================
 
 module instruction_decoder_tb;
 
-logic [31:0] instruction;
+    logic [31:0] instruction;
 
-logic [6:0] opcode;
-logic [4:0] rd;
-logic [2:0] funct3;
-logic [4:0] rs1;
-logic [4:0] rs2;
-logic [6:0] funct7;
+    logic [6:0] opcode;
+    logic [4:0] rd;
+    logic [2:0] funct3;
+    logic [4:0] rs1;
+    logic [4:0] rs2;
+    logic [6:0] funct7;
 
-decode_transaction tr;
+    int tests = 0;
+    int errors = 0;
 
-instruction_decoder dut(
-
-    .instruction(instruction),
-
-    .opcode(opcode),
-    .rd(rd),
-    .funct3(funct3),
-    .rs1(rs1),
-    .rs2(rs2),
-    .funct7(funct7)
-
-);
+    decode_transaction tr;
 
 
-// Self-check Task
+    //--------------------------------
+    // DUT
+    //--------------------------------
 
-task check_decode(
+    instruction_decoder dut(
 
-    input [6:0] exp_opcode,
-    input [4:0] exp_rd,
-    input [2:0] exp_funct3,
-    input [4:0] exp_rs1,
-    input [4:0] exp_rs2,
-    input [6:0] exp_funct7
+        .instruction(instruction),
 
-);
+        .opcode(opcode),
+        .rd(rd),
+        .funct3(funct3),
+        .rs1(rs1),
+        .rs2(rs2),
+        .funct7(funct7)
 
-begin
+    );
 
-    if(
-        opcode == exp_opcode &&
-        rd == exp_rd &&
-        funct3 == exp_funct3 &&
-        rs1 == exp_rs1 &&
-        rs2 == exp_rs2 &&
-        funct7 == exp_funct7
-    )
 
-        $display(
-        "PASS: instruction=%h opcode=%b rd=%0d rs1=%0d rs2=%0d",
-        instruction,
-        opcode,
-        rd,
-        rs1,
-        rs2
+    //--------------------------------
+    // Self-checking Task
+    //--------------------------------
+
+    task automatic check_decode(
+
+        input logic [31:0] test_instruction,
+
+        input logic [6:0] exp_opcode,
+        input logic [4:0] exp_rd,
+        input logic [2:0] exp_funct3,
+        input logic [4:0] exp_rs1,
+        input logic [4:0] exp_rs2,
+        input logic [6:0] exp_funct7
+
+    );
+
+        // Drive instruction
+        instruction = test_instruction;
+
+        #10;
+
+        tests++;
+
+        // Compare all six decoded fields
+        if ((opcode === exp_opcode) &&
+            (rd     === exp_rd)     &&
+            (funct3 === exp_funct3) &&
+            (rs1    === exp_rs1)    &&
+            (rs2    === exp_rs2)    &&
+            (funct7 === exp_funct7)) begin
+
+            $display(
+                "PASS: INSTR=%h OPCODE=%h RD=%0d FUNCT3=%h RS1=%0d RS2=%0d FUNCT7=%h",
+                instruction, opcode, rd,
+                funct3, rs1, rs2, funct7
+            );
+
+        end
+
+        else begin
+
+            errors++;
+
+            $display("FAIL: INSTRUCTION=%h",
+                     instruction);
+
+            $display(
+                "Expected: OPCODE=%h RD=%0d FUNCT3=%h RS1=%0d RS2=%0d FUNCT7=%h",
+                exp_opcode, exp_rd, exp_funct3,
+                exp_rs1, exp_rs2, exp_funct7
+            );
+
+            $display(
+                "Actual  : OPCODE=%h RD=%0d FUNCT3=%h RS1=%0d RS2=%0d FUNCT7=%h",
+                opcode, rd, funct3,
+                rs1, rs2, funct7
+            );
+
+        end
+
+    endtask
+
+
+    //--------------------------------
+    // Test Sequence
+    //--------------------------------
+
+    initial begin
+
+        tr = new();
+
+
+        //--------------------------------
+        // Test 1: Supported Instructions
+        //--------------------------------
+
+        $display("\n===== SUPPORTED INSTRUCTIONS =====");
+
+
+        // ADDI x1, x0, 1
+        check_decode(
+            32'h00100093,
+            7'h13, 5'd1, 3'd0,
+            5'd0, 5'd1, 7'h00
         );
 
-    else
 
-        $display(
-        "FAIL: instruction=%h",
-        instruction
+        // ADDI x2, x0, 2
+        check_decode(
+            32'h00200113,
+            7'h13, 5'd2, 3'd0,
+            5'd0, 5'd2, 7'h00
         );
 
-end
 
-endtask
+        // ADD x3, x1, x2
+        check_decode(
+            32'h002081B3,
+            7'h33, 5'd3, 3'd0,
+            5'd1, 5'd2, 7'h00
+        );
 
 
+        // SUB x4, x3, x2
+        check_decode(
+            32'h40218233,
+            7'h33, 5'd4, 3'd0,
+            5'd3, 5'd2, 7'h20
+        );
 
-initial begin
 
-    tr = new();
+        // AND x5, x3, x2
+        check_decode(
+            32'h0021F2B3,
+            7'h33, 5'd5, 3'd7,
+            5'd3, 5'd2, 7'h00
+        );
 
-    // Random Decode Verification
 
-    repeat(20) begin
+        // OR x6, x3, x2
+        check_decode(
+            32'h0021E333,
+            7'h33, 5'd6, 3'd6,
+            5'd3, 5'd2, 7'h00
+        );
 
-        tr.randomize();
 
-        case(tr.choice)
+        // XOR x7, x3, x2
+        check_decode(
+            32'h0021C3B3,
+            7'h33, 5'd7, 3'd4,
+            5'd3, 5'd2, 7'h00
+        );
 
-            // addi x1,x0,1
-            
-            0: begin
 
-                instruction = 32'h00100093;
+        // SLL x8, x1, x2
+        check_decode(
+            32'h00209433,
+            7'h33, 5'd8, 3'd1,
+            5'd1, 5'd2, 7'h00
+        );
 
-                #5;
 
-                check_decode(
-                    7'b0010011,
-                    5'd1,
-                    3'b000,
-                    5'd0,
-                    5'd1,
-                    7'b0000000
-                );
+        // SRL x9, x1, x2
+        check_decode(
+            32'h0020D4B3,
+            7'h33, 5'd9, 3'd5,
+            5'd1, 5'd2, 7'h00
+        );
 
-            end
 
-            // addi x2,x0,2
-           
-            1: begin
+        // SLT x10, x1, x2
+        check_decode(
+            32'h0020A533,
+            7'h33, 5'd10, 3'd2,
+            5'd1, 5'd2, 7'h00
+        );
 
-                instruction = 32'h00200113;
 
-                #5;
+        //--------------------------------
+        // Test 2: Immediate Instructions
+        //--------------------------------
 
-                check_decode(
-                    7'b0010011,
-                    5'd2,
-                    3'b000,
-                    5'd0,
-                    5'd2,
-                    7'b0000000
-                );
+        $display("\n===== IMMEDIATE FIELD TESTS =====");
 
-            end
 
+        // ADDI x1, x0, -5
+        check_decode(
+            32'hFFB00093,
+            7'h13, 5'd1, 3'd0,
+            5'd0, 5'd27, 7'h7F
+        );
 
-            // add x3,x1,x2
-         
-            2: begin
 
-                instruction = 32'h002081B3;
+        // ADDI x1, x0, 2047
+        check_decode(
+            32'h7FF00093,
+            7'h13, 5'd1, 3'd0,
+            5'd0, 5'd31, 7'h3F
+        );
 
-                #5;
 
-                check_decode(
-                    7'b0110011,
-                    5'd4,   // error : incorrect value
-                    3'b000,
-                    5'd1,
-                    5'd2,
-                    7'b0000000
-                );
+        // ADDI x1, x0, -2048
+        check_decode(
+            32'h80000093,
+            7'h13, 5'd1, 3'd0,
+            5'd0, 5'd0, 7'h40
+        );
 
-            end
 
+        //--------------------------------
+        // Test 3: Boundary Values
+        //--------------------------------
 
-            // sub x4,x3,x2
-            
-            3: begin
+        $display("\n===== BOUNDARY TESTS =====");
 
-                instruction = 32'h40218233;
 
-                #5;
+        // All bits zero
+        check_decode(
+            32'h00000000,
+            7'h00, 5'd0, 3'd0,
+            5'd0, 5'd0, 7'h00
+        );
 
-                check_decode(
-                    7'b0110011,
-                    5'd4,
-                    3'b000,
-                    5'd3,
-                    5'd2,
-                    7'b0100000
-                );
 
-            end
+        // All bits one
+        check_decode(
+            32'hFFFFFFFF,
+            7'h7F, 5'd31, 3'd7,
+            5'd31, 5'd31, 7'h7F
+        );
 
 
-            // and x5,x3,x2
-           
-            4: begin
+        // Alternating bit pattern
+        check_decode(
+            32'hAAAAAAAA,
+            7'h2A, 5'd21, 3'd2,
+            5'd21, 5'd10, 7'h55
+        );
 
-                instruction = 32'h0021F2B3;
 
-                #5;
+        // Alternating bit pattern
+        check_decode(
+            32'h55555555,
+            7'h55, 5'd10, 3'd5,
+            5'd10, 5'd21, 7'h2A
+        );
 
-                check_decode(
-                    7'b0110011,
-                    5'd5,
-                    3'b111,
-                    5'd3,
-                    5'd2,
-                    7'b0000000
-                );
 
-            end
+        //--------------------------------
+        // Test 4: Other Instruction Formats
+        //--------------------------------
 
+        $display("\n===== OTHER INSTRUCTION FORMATS =====");
 
-            // or x6,x3,x2
-          
-            5: begin
 
-                instruction = 32'h0021E333;
+        // SW x2, 8(x1)
+        check_decode(
+            32'h0020A423,
+            7'h23, 5'd8, 3'd2,
+            5'd1, 5'd2, 7'h00
+        );
 
-                #5;
 
-                check_decode(
-                    7'b0110011,
-                    5'd6,
-                    3'b110,
-                    5'd3,
-                    5'd2,
-                    7'b0000000
-                );
+        // BEQ x1, x2, 16
+        check_decode(
+            32'h00208863,
+            7'h63, 5'd16, 3'd0,
+            5'd1, 5'd2, 7'h00
+        );
 
-            end
 
+        //--------------------------------
+        // Test 5: Randomized Instructions
+        //--------------------------------
 
-            // xor x7,x3,x2
-        
-            6: begin
+        $display("\n===== RANDOM DECODE TESTS =====");
 
-                instruction = 32'h0021C3B3;
+        repeat(100) begin
 
-                #5;
+            if (!tr.randomize())
+                $fatal(1, "Randomization failed");
 
-                check_decode(
-                    7'b0110011,
-                    5'd7,
-                    3'b100,
-                    5'd3,
-                    5'd2,
-                    7'b0000000
-                );
+            // Construct instruction from random fields
+            check_decode(
 
-            end
+                {
+                    tr.funct7,
+                    tr.rs2,
+                    tr.rs1,
+                    tr.funct3,
+                    tr.rd,
+                    tr.opcode
+                },
 
+                tr.opcode,
+                tr.rd,
+                tr.funct3,
+                tr.rs1,
+                tr.rs2,
+                tr.funct7
 
-            // sll x8,x1,x2
-       
-            7: begin
+            );
 
-                instruction = 32'h00209433;
+        end
 
-                #5;
 
-                check_decode(
-                    7'b0110011,
-                    5'd8,
-                    3'b001,
-                    5'd1,
-                    5'd2,
-                    7'b0000000
-                );
+        //--------------------------------
+        // Test Summary
+        //--------------------------------
 
-            end
+        $display("\n===== DECODER TEST SUMMARY =====");
 
+        $display("Total Tests  : %0d", tests);
+        $display("Passed Tests : %0d", tests - errors);
+        $display("Failed Tests : %0d", errors);
 
-            // srl x9,x1,x2
+        if (errors == 0)
+            $display("FINAL RESULT : PASS");
 
-            8: begin
+        else
+            $fatal(1, "FINAL RESULT : FAIL");
 
-                instruction = 32'h0020D4B3;
-
-                #5;
-
-                check_decode(
-                    7'b0110011,
-                    5'd9,
-                    3'b101,
-                    5'd1,
-                    5'd2,
-                    7'b0000000
-                );
-
-            end
-
-
-            // slt x10,x1,x2
-      
-            9: begin
-
-                instruction = 32'h0020A533;
-
-                #5;
-
-                check_decode(
-                    7'b0110011,
-                    5'd10,
-                    3'b010,
-                    5'd1,
-                    5'd2,
-                    7'b0000000
-                );
-
-            end
-
-        endcase
-
-        #5;
+        $finish;
 
     end
 
 
-    $display(
-    "Instruction Decoder Test Done"
-    );
+    //--------------------------------
+    // Waveform Generation
+    //--------------------------------
 
-    #10;
-    $finish;
+    initial begin
 
-end
-  initial begin
-    
-    $dumpfile("dump.vcd");
-    $dumpvars;
+        $dumpfile("decoder_wave.vcd");
+        $dumpvars(0, instruction_decoder_tb);
 
-    
-  end 
+    end
 
 endmodule
