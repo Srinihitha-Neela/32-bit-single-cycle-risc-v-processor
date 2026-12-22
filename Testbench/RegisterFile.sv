@@ -1,4 +1,9 @@
+
 `timescale 1ns/1ps
+
+//========================================
+// Register Transaction Class
+//========================================
 
 class reg_transaction;
 
@@ -8,142 +13,424 @@ class reg_transaction;
     rand bit [4:0] rs1;
     rand bit [4:0] rs2;
 
-    //  x0=0
-    constraint valid_reg {
-        rd inside {[1:31]};
-        rs1 inside {[1:31]};
-        rs2 inside {[1:31]};
-    }
+    rand bit reg_write;
 
 endclass
 
 
+//========================================
+// Register File Testbench
+//========================================
 
 module reg_file_tb;
 
-logic clk;
-logic rst;
+    logic clk;
+    logic rst;
 
-logic [4:0] rs1;
-logic [4:0] rs2;
+    logic [4:0] rs1;
+    logic [4:0] rs2;
 
-logic [4:0] rd;
-logic [31:0] write_data;
-logic reg_write;
+    logic [4:0] rd;
+    logic [31:0] write_data;
+    logic reg_write;
 
-logic [31:0] read_data1;
-logic [31:0] read_data2;
+    logic [31:0] read_data1;
+    logic [31:0] read_data2;
 
+    int tests = 0;
+    int errors = 0;
 
-// DUT
-reg_file dut(
-
-    .clk(clk),
-    .rst(rst),
-
-    .rs1(rs1),
-    .rs2(rs2),
-
-    .rd(rd),
-    .write_data(write_data),
-    .reg_write(reg_write),
-
-    .read_data1(read_data1),
-    .read_data2(read_data2)
-);
+    reg_transaction tr;
 
 
-reg_transaction tr;
+    //--------------------------------
+    // Reference Register Array
+    //--------------------------------
+
+    logic [31:0] expected_regs [0:31];
 
 
-// Clock
-always #5 clk = ~clk;
+    //--------------------------------
+    // DUT
+    //--------------------------------
+
+    reg_file dut(
+
+        .clk(clk),
+        .rst(rst),
+
+        .rs1(rs1),
+        .rs2(rs2),
+
+        .rd(rd),
+        .write_data(write_data),
+        .reg_write(reg_write),
+
+        .read_data1(read_data1),
+        .read_data2(read_data2)
+
+    );
 
 
+    //--------------------------------
+    // Clock Generation
+    //--------------------------------
 
-initial begin
+    initial clk = 0;
 
-    clk = 0;
-    rst = 1;
+    always #5 clk = ~clk;
 
-    rs1 = 0;
-    rs2 = 0;
-    rd = 0;
-    write_data = 0;
-    reg_write = 0;
 
-  
-    #10;
-    rst = 0;
+    //--------------------------------
+    // Reset Task
+    //--------------------------------
 
-    tr = new();
+    task automatic reset_registers();
 
-  // Random writes
-  
-    repeat(10) begin
+        @(negedge clk);
 
-        if(!tr.randomize())
-            $display("Randomization Failed");
+        rst = 1;
+        reg_write = 0;
 
+        // Reset reference model
+        for (int i = 0; i < 32; i++) begin
+
+            expected_regs[i] = 32'd0;
+
+        end
+
+        // Check asynchronous reset before next posedge
+        #1;
+
+        check_read(rs1, rs2);
+
+        repeat(2) @(negedge clk);
+
+        rst = 0;
+
+        $display("Reset completed");
+
+    endtask
+
+
+    //--------------------------------
+    // Write Task
+    //--------------------------------
+
+    task automatic write_register(
+
+        input logic [4:0] addr,
+        input logic [31:0] data,
+        input logic enable
+
+    );
+
+        // Drive inputs at negative edge
+        @(negedge clk);
+
+        rd = addr;
+        write_data = data;
+        reg_write = enable;
+
+        // DUT samples inputs at positive edge
         @(posedge clk);
 
-        rd = tr.rd;
-        write_data = tr.write_data;
-        reg_write = 1;
+        // Update reference model
+        if (enable && addr != 5'd0) begin
 
-      $display("WRITE at x%0d = %0d",rd,write_data);
+            expected_regs[addr] = data;
 
-    end
+        end
 
-    // Random Reads
+        #1;
 
-    reg_write = 0;
+        reg_write = 0;
 
-    repeat(5) begin
+        $display(
+            "WRITE: rd=x%0d data=%h enable=%b",
+            addr, data, enable
+        );
 
-        if(!tr.randomize())
-            $display("Randomization Failed");
+    endtask
 
-        rs1 = tr.rs1;
-        rs2 = tr.rs2;
 
-        #2;
+    //--------------------------------
+    // Self-checking Read Task
+    //--------------------------------
 
-      $display("READ -> x%0d=%0d | x%0d=%0d" ,rs1                               ,read_data1,rs2,read_data2);
+    task automatic check_read(
 
-        #5;
+        input logic [4:0] addr1,
+        input logic [4:0] addr2
+
+    );
+
+        rs1 = addr1;
+        rs2 = addr2;
+
+        #1;
+
+        tests++;
+
+        if ((read_data1 === expected_regs[addr1]) &&
+            (read_data2 === expected_regs[addr2])) begin
+
+            $display(
+                "PASS: x%0d=%h | x%0d=%h",
+                addr1, read_data1,
+                addr2, read_data2
+            );
+
+        end
+
+        else begin
+
+            errors++;
+
+            $display(
+                "FAIL: rs1=x%0d rs2=x%0d",
+                addr1, addr2
+            );
+
+            $display(
+                "Expected: DATA1=%h DATA2=%h",
+                expected_regs[addr1],
+                expected_regs[addr2]
+            );
+
+            $display(
+                "Actual  : DATA1=%h DATA2=%h",
+                read_data1,
+                read_data2
+            );
+
+        end
+
+    endtask
+
+
+    //--------------------------------
+    // Check All Registers
+    //--------------------------------
+
+    task automatic check_all_registers();
+
+        for (int i = 0; i < 32; i++) begin
+
+            check_read(i[4:0], i[4:0]);
+
+        end
+
+    endtask
+
+
+    //--------------------------------
+    // Test Sequence
+    //--------------------------------
+
+    initial begin
+
+        rst = 0;
+
+        rs1 = 0;
+        rs2 = 0;
+
+        rd = 0;
+        write_data = 0;
+        reg_write = 0;
+
+        tr = new();
+
+
+        //--------------------------------
+        // Test 1: Reset Verification
+        //--------------------------------
+
+        $display("\n===== RESET TEST =====");
+
+        reset_registers();
+
+        check_all_registers();
+
+
+        //--------------------------------
+        // Test 2: Basic Write and Read
+        //--------------------------------
+
+        $display("\n===== BASIC WRITE/READ =====");
+
+        write_register(5'd1, 32'd100, 1'b1);
+
+        write_register(5'd2, 32'd200, 1'b1);
+
+        check_read(5'd1, 5'd2);
+
+
+        //--------------------------------
+        // Test 3: Overwrite Register
+        //--------------------------------
+
+        $display("\n===== OVERWRITE TEST =====");
+
+        write_register(5'd1, 32'd500, 1'b1);
+
+        check_read(5'd1, 5'd2);
+
+
+        //--------------------------------
+        // Test 4: Write Enable Disabled
+        //--------------------------------
+
+        $display("\n===== WRITE DISABLE TEST =====");
+
+        write_register(5'd1, 32'd999, 1'b0);
+
+        check_read(5'd1, 5'd2);
+
+
+        //--------------------------------
+        // Test 5: x0 Protection
+        //--------------------------------
+
+        $display("\n===== X0 PROTECTION TEST =====");
+
+        write_register(5'd0, 32'hFFFFFFFF, 1'b1);
+
+        check_read(5'd0, 5'd0);
+
+
+        //--------------------------------
+        // Test 6: Same Register Read
+        //--------------------------------
+
+        $display("\n===== SAME REGISTER READ =====");
+
+        check_read(5'd1, 5'd1);
+
+
+        //--------------------------------
+        // Test 7: Boundary Register
+        //--------------------------------
+
+        $display("\n===== BOUNDARY REGISTER =====");
+
+        write_register(5'd31, 32'hFFFFFFFF, 1'b1);
+
+        check_read(5'd31, 5'd0);
+
+
+        //--------------------------------
+        // Test 8: Data Boundary Values
+        //--------------------------------
+
+        $display("\n===== DATA BOUNDARY TEST =====");
+
+        write_register(5'd3, 32'h00000000, 1'b1);
+
+        write_register(5'd4, 32'h80000000, 1'b1);
+
+        check_read(5'd3, 5'd4);
+
+        write_register(5'd5, 32'hAAAAAAAA, 1'b1);
+
+        write_register(5'd6, 32'h55555555, 1'b1);
+
+        check_read(5'd5, 5'd6);
+
+
+        //--------------------------------
+        // Test 9: All Writable Registers
+        //--------------------------------
+
+        $display("\n===== ALL REGISTER TEST =====");
+
+        for (int i = 1; i < 32; i++) begin
+
+            write_register(i[4:0], i * 10, 1'b1);
+
+            check_read(i[4:0], 5'd0);
+
+        end
+
+
+        //--------------------------------
+        // Test 10: Random Transactions
+        //--------------------------------
+
+        $display("\n===== RANDOM TESTS =====");
+
+        repeat(100) begin
+
+            if (!tr.randomize())
+                $fatal(1, "Randomization failed");
+
+            write_register(
+
+                tr.rd,
+                tr.write_data,
+                tr.reg_write
+
+            );
+
+            // Verify destination register
+            check_read(tr.rd, tr.rs1);
+
+            // Verify random read addresses
+            check_read(tr.rs1, tr.rs2);
+
+        end
+
+
+        //--------------------------------
+        // Test 11: Final Register Check
+        //--------------------------------
+
+        $display("\n===== FINAL REGISTER CHECK =====");
+
+        check_all_registers();
+
+
+        //--------------------------------
+        // Test 12: Reset After Writes
+        //--------------------------------
+
+        $display("\n===== RESET AFTER WRITES =====");
+
+        reset_registers();
+
+        check_all_registers();
+
+
+        //--------------------------------
+        // Test Summary
+        //--------------------------------
+
+        $display("\n===== REGISTER FILE TEST SUMMARY =====");
+
+        $display("Total Tests  : %0d", tests);
+        $display("Passed Tests : %0d", tests - errors);
+        $display("Failed Tests : %0d", errors);
+
+        if (errors == 0)
+            $display("FINAL RESULT : PASS");
+
+        else
+            $fatal(1, "FINAL RESULT : FAIL");
+
+        $finish;
 
     end
 
 
     //--------------------------------
-    // Test x0 protection
+    // Waveform Generation
     //--------------------------------
-    @(posedge clk);
 
-    rd = 0;
-    write_data = 999;
-    reg_write = 1;
+    initial begin
 
-    @(posedge clk);
+        $dumpfile("reg_file_wave.vcd");
+        $dumpvars(0, reg_file_tb);
 
-    reg_write = 0;
-    rs1 = 0;
-
-    #2;
-
-    $display("x0 = %0d", read_data1);
-
-    $display("register file random test done");
-
-    #20;
-    $finish;
-
-end
-  
-  initial begin 
-    $dumpfile("dump.vcd");
-    $dumpvars(0, reg_file_tb);
-  end
+    end
 
 endmodule
